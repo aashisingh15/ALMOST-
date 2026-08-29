@@ -1,6 +1,6 @@
 export default function TestHistory({ entries }) {
   return (
-    <section className="panel history-panel">
+    <section className="panel history-panel" id="history">
       <div className="panel-head">
         <span className="panel-kicker">Log</span>
         <h2>Test / search history</h2>

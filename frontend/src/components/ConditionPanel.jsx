@@ -10,14 +10,16 @@ export default function ConditionPanel({
   onStart,
   onStop,
 }) {
+  const selected = scenarios.find((s) => s.id === scenarioId) ?? scenarios[0]
+
   return (
-    <aside className="panel condition-panel">
+    <aside className="panel condition-panel" id="search">
       <div className="panel-head">
-        <span className="panel-kicker">Target</span>
-        <h2>Search conditions</h2>
+        <span className="panel-kicker">Failure search</span>
+        <h2>Search failure space</h2>
       </div>
 
-      <p className="panel-label">Bug scenario</p>
+      <p className="panel-label">Test / scenario</p>
       <div className="scenario-list">
         {scenarios.map((s) => (
           <button
@@ -37,7 +39,20 @@ export default function ConditionPanel({
         ))}
       </div>
 
-      <p className="panel-label">Search intensity</p>
+      <p className="panel-label">Environment</p>
+      <div className="env-readout">
+        <span className="tech-label">TARGET</span>
+        <code>{selected.target}</code>
+        <span className="tech-label">PARAMS</span>
+        <span className="param-pills">
+          <em>input</em>
+          <em>timing</em>
+          <em>order</em>
+          <em>load</em>
+        </span>
+      </div>
+
+      <p className="panel-label">Search depth</p>
       <div className="intensity-row">
         {intensities.map((item) => (
           <button
@@ -59,7 +74,7 @@ export default function ConditionPanel({
         </button>
       ) : (
         <button type="button" className="start-btn" onClick={onStart}>
-          START SEARCH
+          SEARCH FAILURE SPACE
         </button>
       )}
 

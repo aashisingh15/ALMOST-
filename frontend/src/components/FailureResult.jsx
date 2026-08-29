@@ -11,6 +11,12 @@ export default function FailureResult({ visible, scenario, recipe, copied, onCop
 
   return (
     <section className="panel result-panel is-visible">
+      <div className="result-tags">
+        <span className="tech-label">CONDITION DISCOVERED</span>
+        <span className="tech-label">BOUNDARY DETECTED</span>
+        <span className="tech-label">CONFIDENCE 94%</span>
+      </div>
+
       <div className="panel-head">
         <span className="panel-kicker fail-text">Failure discovered</span>
         <h2>{recipe.headline}</h2>
@@ -29,20 +35,32 @@ export default function FailureResult({ visible, scenario, recipe, copied, onCop
 
         <dl className="recipe-grid">
           <div>
-            <dt>Input</dt>
-            <dd><code>{recipe.input}</code></dd>
+            <dt>Failure condition</dt>
+            <dd><code>{recipe.headline}</code></dd>
           </div>
           <div>
-            <dt>Delay</dt>
+            <dt>Trigger / delay</dt>
             <dd><code>{recipe.delayMs}ms timing jitter</code></dd>
+          </div>
+          <div>
+            <dt>Input / parameters</dt>
+            <dd><code>{recipe.input}</code></dd>
           </div>
           <div>
             <dt>Execution order</dt>
             <dd><code>{recipe.order.join(' → ')}</code></dd>
           </div>
           <div>
-            <dt>Load</dt>
+            <dt>Environment / load</dt>
             <dd><code>{recipe.load}</code></dd>
+          </div>
+          <div>
+            <dt>Suggested explanation</dt>
+            <dd>
+              <code>
+                Narrow PASS→FAIL window after {recipe.minimizedFrom} combinations. Replay this tuple.
+              </code>
+            </dd>
           </div>
         </dl>
 

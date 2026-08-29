@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import AmbientBackground from './components/AmbientBackground.jsx'
 import DashboardHeader from './components/DashboardHeader.jsx'
+import HeroSection from './components/HeroSection.jsx'
 import ConditionPanel from './components/ConditionPanel.jsx'
 import EngineScanner from './components/EngineScanner.jsx'
 import SearchProgress from './components/SearchProgress.jsx'
+import FailureSpaceViz from './components/FailureSpaceViz.jsx'
 import FailureResult from './components/FailureResult.jsx'
 import TestHistory from './components/TestHistory.jsx'
 
@@ -167,6 +170,7 @@ export default function App() {
   const [recipe, setRecipe] = useState(null)
   const [history, setHistory] = useState(SEED_HISTORY)
   const [copied, setCopied] = useState(false)
+  const [section, setSection] = useState('dashboard')
 
   const runningRef = useRef(false)
   const timersRef = useRef([])
@@ -305,21 +309,32 @@ export default function App() {
 
   const searching = status === 'scanning' || status === 'minimizing'
 
+  const confidence = useMemo(() => {
+    if (status === 'failed') return 94
+    if (status === 'minimizing') return Math.min(92, 58 + Math.round(progress * 0.32))
+    if (status === 'scanning') return Math.max(8, Math.round(progress * 0.55))
+    return 0
+  }, [progress, status])
+
+  const onNavigate = useCallback((id) => {
+    setSection(id)
+    const el = document.getElementById(id)
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [])
+
   return (
     <div className={`app ${searching ? 'is-searching' : ''} ${status === 'failed' ? 'is-failed' : ''}`}>
-      <div className="bg-grid" aria-hidden="true" />
-      <div className="bg-glow" aria-hidden="true" />
+      <AmbientBackground searching={searching} failed={status === 'failed'} />
 
-      <DashboardHeader status={status} tests={tests} failures={failures} />
+      <DashboardHeader
+        status={status}
+        tests={tests}
+        failures={failures}
+        section={section}
+        onNavigate={onNavigate}
+      />
 
-      <section className="hero">
-        <p className="hero-kicker">ALMOST / 001 — INTELLIGENT FAILURE SEARCH</p>
-        <h1>Find the conditions behind almost bugs.</h1>
-        <p className="hero-copy">
-          ALMOST explores when a program flips from PASS to FAIL. It mutates inputs, timing,
-          execution order, and load, then minimizes the hitting set into a reproducible failure recipe.
-        </p>
-      </section>
+      <HeroSection status={status} />
 
       <div className="layout">
         <ConditionPanel
@@ -342,6 +357,12 @@ export default function App() {
             tests={tests}
             failures={failures}
             budget={intensity.tests}
+            confidence={confidence}
+          />
+          <FailureSpaceViz
+            status={status}
+            activeDimension={activeDimension}
+            levels={levels}
           />
           <EngineScanner
             status={status}

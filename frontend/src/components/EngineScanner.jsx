@@ -9,9 +9,9 @@ export default function EngineScanner({ status, activeDimension, levels, logs, t
   const searching = status === 'scanning' || status === 'minimizing'
 
   return (
-    <section className={`panel engine ${searching ? 'is-live' : ''} ${status === 'failed' ? 'has-fail' : ''}`}>
+    <section className={`panel engine ${searching ? 'is-live' : ''} ${status === 'failed' ? 'has-fail' : ''}`} id="analysis">
       <div className="panel-head">
-        <span className="panel-kicker">Engine</span>
+        <span className="panel-kicker">Analysis</span>
         <h2>Four-dimension search space</h2>
       </div>
 
