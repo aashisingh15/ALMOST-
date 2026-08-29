@@ -67,8 +67,8 @@
   color: #eef3fb;
 }
 
-.fsv-hud-tl { top: 44px; left: 14px; flex-direction: row; align-items: center; gap: 8px; }
-.fsv-hud-tr { top: 44px; right: 14px; flex-direction: row; align-items: center; gap: 8px; }
+.fsv-hud-tl { top: 52px; left: 14px; flex-direction: row; align-items: center; gap: 8px; }
+.fsv-hud-tr { top: 52px; right: 14px; flex-direction: row; align-items: center; gap: 8px; }
 .fsv-hud-bl { bottom: 38px; left: 14px; }
 .fsv-hud-br { bottom: 38px; right: 14px; text-align: right; }
 .fsv-hud-ml { top: 46%; left: 12px; }
@@ -99,16 +99,16 @@
   position: absolute;
   z-index: 3;
   left: 50%;
-  top: 46%;
-  transform: translate(-50%, -50%);
+  top: 12px;
+  transform: translateX(-50%);
   pointer-events: none;
   display: grid;
   justify-items: center;
-  gap: 6px;
-  padding: 8px 14px;
+  gap: 4px;
+  padding: 6px 14px;
   border-radius: 12px;
-  background: rgba(5, 8, 16, 0.35);
-  border: 1px solid rgba(232, 121, 249, 0.2);
+  background: rgba(5, 8, 16, 0.45);
+  border: 1px solid rgba(232, 121, 249, 0.22);
   backdrop-filter: blur(8px);
 }
 

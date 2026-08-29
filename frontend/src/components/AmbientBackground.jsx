@@ -27,6 +27,7 @@ export default function AmbientBackground({ searching, failed }) {
         <span className="orb orb-green" />
       </div>
       <div className="bg-scan" />
+      <div className="bg-dots" />
       <div className="bg-noise" />
       <div className="particles">
         {PARTICLES.map((p, i) => (

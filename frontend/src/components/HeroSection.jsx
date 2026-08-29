@@ -1,12 +1,30 @@
-const FLOATING = [
-  { tag: 'PROBE', title: 'delay 31ms', sub: 'timing jitter window', tone: 'cyan' },
-  { tag: 'BOUNDARY', title: 'PASS ∩ FAIL', sub: 'hidden condition layer', tone: 'magenta' },
-  { tag: 'SIGNAL', title: 'race + load', sub: 'intermittent trigger', tone: 'violet' },
-]
+import HeroField from './HeroField.jsx'
+import FloatingDiagnosticCard from './FloatingDiagnosticCard.jsx'
 
-export default function HeroSection({ status }) {
-  const marker =
-    status === 'failed' ? 'fail' : status === 'minimizing' ? 'almost' : status === 'scanning' ? 'scan' : 'almost'
+function diagnostics(status, tests, confidence, recipe, budget) {
+  if (status === 'failed' && recipe) {
+    return [
+      { tag: '⚡ BOUNDARY DETECTED', title: `confidence ${confidence}%`, sub: `${recipe.delayMs}ms window`, tone: 'magenta', delay: '0s' },
+      { tag: 'PARAMETER SHIFT', title: `timeout → +${recipe.delayMs}ms`, sub: recipe.order?.[0] ?? 'order lock', tone: 'cyan', delay: '-1.2s' },
+      { tag: 'SEARCH STATUS', title: `${tests} / ${budget}`, sub: 'recipe minimized', tone: 'violet', delay: '-2.4s' },
+    ]
+  }
+  if (status === 'scanning' || status === 'minimizing') {
+    return [
+      { tag: 'SEARCH STATUS', title: `${tests} / ${budget}`, sub: status === 'minimizing' ? 'minimizing set' : 'enumerating probes', tone: 'cyan', delay: '0s' },
+      { tag: 'BOUNDARY', title: status === 'minimizing' ? 'candidate hit' : 'sweeping edge', sub: 'PASS ∩ FAIL layer', tone: 'magenta', delay: '-1.4s' },
+      { tag: 'CONFIDENCE', title: `${confidence}%`, sub: 'live estimate', tone: 'violet', delay: '-2.6s' },
+    ]
+  }
+  return [
+    { tag: 'PROBE', title: 'delay window', sub: 'timing jitter latent', tone: 'cyan', delay: '0s' },
+    { tag: 'BOUNDARY', title: 'PASS ∩ FAIL', sub: 'hidden condition layer', tone: 'magenta', delay: '-1.4s' },
+    { tag: 'SIGNAL', title: 'race + load', sub: 'intermittent trigger', tone: 'violet', delay: '-2.6s' },
+  ]
+}
+
+export default function HeroSection({ status, tests = 0, confidence = 0, recipe = null, budget = 96, progress = 0, phase = 'idle' }) {
+  const cards = diagnostics(status, tests, confidence, recipe, budget)
 
   return (
     <section className="hero" id="dashboard">
@@ -19,31 +37,16 @@ export default function HeroSection({ status }) {
           execution order, and load to discover the narrow windows where intermittent bugs live —
           then minimizes them into a reproducible failure recipe.
         </p>
+        <p className="hero-story">
+          TEST → SEARCH → EXPLORE → PASS → ALMOST → BOUNDARY DETECTED → FAILURE EXPLANATION
+        </p>
       </div>
 
       <div className="hero-stage">
-        <div className="spectrum" aria-hidden="true">
-          <div className="spectrum-track">
-            <span className="spectrum-zone pass">PASS</span>
-            <span className="spectrum-zone almost">ALMOST</span>
-            <span className="spectrum-zone fail">FAIL</span>
-            <span className={`spectrum-marker marker-${marker}`} />
-          </div>
-          <svg className="spectrum-links" viewBox="0 0 400 64" preserveAspectRatio="none">
-            <path className="link-path" d="M40 32 C 120 8, 160 56, 200 32 C 240 8, 280 56, 360 32" />
-            <circle className="node pass-node" cx="40" cy="32" r="6" />
-            <circle className="node almost-node" cx="200" cy="32" r="10" />
-            <circle className="node fail-node" cx="360" cy="32" r="6" />
-          </svg>
-        </div>
-
-        <div className="float-cards">
-          {FLOATING.map((card) => (
-            <article key={card.tag} className={`float-card tone-${card.tone}`}>
-              <span>{card.tag}</span>
-              <strong>{card.title}</strong>
-              <small>{card.sub}</small>
-            </article>
+        <HeroField status={status} progress={progress} phase={phase} />
+        <div className="float-cards hero-floats">
+          {cards.map((card) => (
+            <FloatingDiagnosticCard key={card.tag} {...card} />
           ))}
         </div>
       </div>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { PHASE_COPY } from '../searchPhases.js'
 import './FailureSpaceVisualization.css'
 
 const PASS_COLORS = ['#39ff9c', '#22e9ff', '#4d8dff']
@@ -6,6 +7,7 @@ const ALMOST_COLORS = ['#a855f7', '#e879f9', '#c084fc', '#ff4d9d']
 const FAIL_COLORS = ['#ff4d6d', '#ff4d9d', '#ffb020']
 const LINK_CAP = 72
 const NODE_COUNT = 52
+const MOTE_COUNT = 64
 
 function mulberry32(seed) {
   let a = seed >>> 0
@@ -56,7 +58,26 @@ function createNodes(rand) {
   return nodes
 }
 
-function statusCopy(status) {
+function createMotes(rand) {
+  const motes = []
+  for (let i = 0; i < MOTE_COUNT; i += 1) {
+    const roll = rand()
+    const kind = roll < 0.32 ? 'pass' : roll > 0.74 ? 'fail' : 'almost'
+    motes.push({
+      kind,
+      hx: kind === 'pass' ? 0.12 + rand() * 0.2 : kind === 'fail' ? 0.7 + rand() * 0.22 : 0.38 + rand() * 0.24,
+      hy: 0.16 + rand() * 0.7,
+      vx: (rand() - 0.5) * 0.00045,
+      vy: (rand() - 0.5) * 0.0004,
+      size: 0.5 + rand() * 0.9,
+      phase: rand() * Math.PI * 2,
+    })
+  }
+  return motes
+}
+
+function statusCopy(status, phase) {
+  if (PHASE_COPY[phase]?.banner) return PHASE_COPY[phase].banner
   if (status === 'scanning') return 'SCANNING FAILURE SPACE...'
   if (status === 'minimizing') return 'CONVERGING ON ALMOST...'
   if (status === 'failed') return 'BOUNDARY DETECTED'
@@ -78,16 +99,19 @@ export default function FailureSpaceVisualization({
   recipe = null,
   scenario = null,
   activeDimension = null,
+  phase = 'idle',
 }) {
   const wrapRef = useRef(null)
   const canvasRef = useRef(null)
   const nodesRef = useRef(createNodes(mulberry32(1001)))
+  const motesRef = useRef(createMotes(mulberry32(77)))
+  const packetsRef = useRef([])
   const mouseRef = useRef({ x: 0.5, y: 0.5, inside: false })
   const stateRef = useRef({ status, progress, confidence, tests, recipe, scenario, activeDimension })
   const hoverRef = useRef(-1)
   const [tip, setTip] = useState(null)
 
-  stateRef.current = { status, progress, confidence, tests, recipe, scenario, activeDimension }
+  stateRef.current = { status, progress, confidence, tests, recipe, scenario, activeDimension, phase }
 
   const paint = useCallback((t, reduced) => {
     const canvas = canvasRef.current
@@ -132,19 +156,40 @@ export default function FailureSpaceVisualization({
     ctx.strokeStyle = 'rgba(34,233,255,0.05)'
     ctx.lineWidth = 1
     const step = 28
-    for (let x = 0; x <= w; x += step) {
+    const drift = reduced ? 0 : (time * 14) % step
+    for (let x = -step + drift + px * 0.15; x <= w; x += step) {
       ctx.beginPath()
-      ctx.moveTo(x + px * 0.15, 0)
-      ctx.lineTo(x + px * 0.15, h)
+      ctx.moveTo(x, 0)
+      ctx.lineTo(x, h)
       ctx.stroke()
     }
-    for (let y = 0; y <= h; y += step) {
+    for (let y = -step + drift * 0.55 + py * 0.15; y <= h; y += step) {
       ctx.beginPath()
-      ctx.moveTo(0, y + py * 0.15)
-      ctx.lineTo(w, y + py * 0.15)
+      ctx.moveTo(0, y)
+      ctx.lineTo(w, y)
       ctx.stroke()
     }
     ctx.restore()
+
+    const motes = motesRef.current
+    for (const m of motes) {
+      if (!reduced) {
+        m.hx += m.vx * energy
+        m.hy += m.vy * energy
+        if (searching && m.kind === 'pass' && m.hx < 0.48) m.hx += 0.00012
+        if (searching && m.kind === 'fail' && m.hx > 0.52) m.hx -= 0.00008
+        if (m.hx < 0.05 || m.hx > 0.95) m.vx *= -1
+        if (m.hy < 0.1 || m.hy > 0.9) m.vy *= -1
+      }
+      const mx = m.hx * w + px * 0.3
+      const my = m.hy * h + py * 0.3
+      ctx.beginPath()
+      ctx.fillStyle = m.kind === 'pass' ? '#39ff9c' : m.kind === 'fail' ? '#ff4d6d' : '#e879f9'
+      ctx.globalAlpha = 0.35 + 0.35 * Math.sin(time * 1.4 + m.phase)
+      ctx.arc(mx, my, m.size, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.globalAlpha = 1
+    }
 
     for (const n of nodes) {
       const ox = Math.cos(time * n.freq + n.phase) * n.ox
@@ -172,6 +217,7 @@ export default function FailureSpaceVisualization({
 
     const thresh = searching ? 78 : locked ? 70 : 54
     let links = 0
+    const drawn = []
     ctx.lineWidth = 1
     for (let a = 0; a < nodes.length && links < LINK_CAP; a += 1) {
       for (let b = a + 1; b < nodes.length && links < LINK_CAP; b += 1) {
@@ -199,8 +245,35 @@ export default function FailureSpaceVisualization({
         ctx.moveTo(na.x, na.y)
         ctx.lineTo(nb.x, nb.y)
         ctx.stroke()
+        drawn.push([na, nb])
         links += 1
       }
+    }
+
+    const packets = packetsRef.current
+    if (!reduced && drawn.length && packets.length < 12 && Math.random() < 0.035) {
+      const pair = drawn[Math.floor(Math.random() * drawn.length)]
+      packets.push({ a: pair[0].id, b: pair[1].id, t: 0, speed: 0.01 + Math.random() * 0.016 })
+    }
+    for (let i = packets.length - 1; i >= 0; i -= 1) {
+      const pk = packets[i]
+      if (!reduced) pk.t += pk.speed * energy
+      if (pk.t >= 1) {
+        packets.splice(i, 1)
+        continue
+      }
+      const na = nodes.find((n) => n.id === pk.a)
+      const nb = nodes.find((n) => n.id === pk.b)
+      if (!na || !nb) continue
+      const x = na.x + (nb.x - na.x) * pk.t
+      const y = na.y + (nb.y - na.y) * pk.t
+      ctx.beginPath()
+      ctx.fillStyle = '#22e9ff'
+      ctx.shadowColor = '#e879f9'
+      ctx.shadowBlur = 10
+      ctx.arc(x, y, 2.1, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.shadowBlur = 0
     }
 
     if (searching || locked) {
@@ -224,19 +297,30 @@ export default function FailureSpaceVisualization({
 
     const core = nodes.find((n) => n.core)
     if (core) {
-      const pulse = 18 + Math.sin(time * 2.2) * 6 + (locked ? 10 : 0)
+      const pulse = 18 + Math.sin(time * 2.2) * 6 + (locked ? 10 : searching ? 4 : 0)
       glow(core.x, core.y, pulse * 4.2, locked ? 'rgba(255,77,157,0.28)' : 'rgba(168,85,247,0.22)')
       ctx.beginPath()
       ctx.strokeStyle = `rgba(232,121,249,${0.35 + (locked ? 0.4 : 0)})`
       ctx.lineWidth = 1.4
       ctx.arc(core.x, core.y, pulse + 8, 0, Math.PI * 2)
       ctx.stroke()
-      if (locked) {
-        const ring = 28 + (time * 38) % 70
+      for (let i = 0; i < (locked ? 3 : 2); i += 1) {
+        const ring = 22 + i * 16 + (time * 36 + i * 24) % 78
         ctx.beginPath()
-        ctx.strokeStyle = `rgba(232,121,249,${Math.max(0, 0.55 - ring / 140)})`
+        ctx.strokeStyle = `rgba(255,77,157,${Math.max(0, 0.5 - ring / 150)})`
         ctx.arc(core.x, core.y, ring, 0, Math.PI * 2)
         ctx.stroke()
+      }
+      const pulseBeat = Math.floor(time * 0.35)
+      if (pulseBeat % 2 === 0) {
+        const sig = nodes.find((n) => n.kind === 'pass')
+        if (sig) {
+          const sr = 8 + (time * 50) % 40
+          ctx.beginPath()
+          ctx.strokeStyle = `rgba(57,255,156,${Math.max(0, 0.35 - sr / 80)})`
+          ctx.arc(sig.x, sig.y, sr, 0, Math.PI * 2)
+          ctx.stroke()
+        }
       }
     }
 
@@ -437,7 +521,7 @@ export default function FailureSpaceVisualization({
       </div>
 
       <div className="fsv-banner">
-        <span className="fsv-banner-label">{statusCopy(status)}</span>
+        <span className="fsv-banner-label">{statusCopy(status, phase)}</span>
         {status === 'failed' ? (
           <span className="fsv-conf">CONFIDENCE {confidence}%</span>
         ) : searching ? (

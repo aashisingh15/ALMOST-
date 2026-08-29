@@ -5,9 +5,13 @@ import HeroSection from './components/HeroSection.jsx'
 import ConditionPanel from './components/ConditionPanel.jsx'
 import EngineScanner from './components/EngineScanner.jsx'
 import SearchProgress from './components/SearchProgress.jsx'
-import FailureSpaceViz from './components/FailureSpaceViz.jsx'
+import FailureSpaceVisualization from './components/FailureSpaceVisualization.jsx'
 import FailureResult from './components/FailureResult.jsx'
 import TestHistory from './components/TestHistory.jsx'
+import AnalysisTimeline from './components/AnalysisTimeline.jsx'
+import FailureProbability from './components/FailureProbability.jsx'
+import TerminalLog from './components/TerminalLog.jsx'
+import { derivePhase, intensityDepth } from './searchPhases.js'
 
 export const SCENARIOS = [
   {
@@ -215,10 +219,12 @@ export default function App() {
     setProgress(0)
     setStatus('scanning')
     setLevels({ input: 18, timing: 14, order: 12, load: 16 })
-    setLogs([{ t: nowStamp(), kind: 'sys', text: `Locking target ${scenario.target} · intensity ${intensity.label}` }])
-    pushLog('scan', `Exploring input, timing, order, load for ${scenario.name}.`)
-
     const { tests: budget, durationMs } = intensity
+    setLogs([{ t: nowStamp(), kind: 'sys', text: `initializing failure engine · target ${scenario.target}` }])
+    pushLog('scan', `loading test environment · intensity ${intensity.label}`)
+    pushLog('scan', `parameter space: 4 dimensions · budget ${budget} probes`)
+    pushLog('scan', `exploring input, timing, order, load for ${scenario.name}.`)
+
     const tick = Math.max(55, Math.floor(durationMs / budget))
     const failAt = Math.floor(budget * 0.72)
     const dims = DIMENSIONS.map((d) => d.id)
@@ -235,6 +241,10 @@ export default function App() {
           ...prev,
           [dim]: Math.min(100, prev[dim] + 4 + Math.random() * 10),
         }))
+
+        if (i % 11 === 0) {
+          pushLog('scan', `evaluating condition ${i}/${budget}`)
+        }
 
         if (i === failAt) {
           setFailures(1)
@@ -275,7 +285,8 @@ export default function App() {
       setActiveDimension(null)
       setRecipe(found)
       setLevels({ input: 72, timing: 88, order: 81, load: 64 })
-      pushLog('lock', `RECIPE locked — reproducible FAIL in ${found.delayMs}ms window.`)
+      pushLog('lock', `ALMOST condition identified — delay ${found.delayMs}ms`)
+      pushLog('lock', `RECIPE locked — reproducible FAIL · failure explanation generated.`)
       setHistory((prev) => [
         {
           id: `h-${Date.now()}`,
@@ -308,9 +319,11 @@ export default function App() {
   }, [pushLog, recipe, scenario])
 
   const searching = status === 'scanning' || status === 'minimizing'
+  const phase = derivePhase(status, progress)
+  const depth = intensityDepth(intensity.id)
 
   const confidence = useMemo(() => {
-    if (status === 'failed') return 94
+    if (status === 'failed') return 94.2
     if (status === 'minimizing') return Math.min(92, 58 + Math.round(progress * 0.32))
     if (status === 'scanning') return Math.max(8, Math.round(progress * 0.55))
     return 0
@@ -334,7 +347,15 @@ export default function App() {
         onNavigate={onNavigate}
       />
 
-      <HeroSection status={status} />
+      <HeroSection
+        status={status}
+        tests={tests}
+        confidence={confidence}
+        recipe={recipe}
+        budget={intensity.tests}
+        progress={progress}
+        phase={phase}
+      />
 
       <div className="layout">
         <ConditionPanel
@@ -358,12 +379,48 @@ export default function App() {
             failures={failures}
             budget={intensity.tests}
             confidence={confidence}
+            depth={depth}
+            phase={phase}
           />
-          <FailureSpaceViz
-            status={status}
-            activeDimension={activeDimension}
-            levels={levels}
-          />
+          <section className="panel landscape-panel fsv-host">
+            <div className="panel-head landscape-head">
+              <div>
+                <span className="panel-kicker">Failure visualization</span>
+                <h2>Condition landscape — PASS → ALMOST → FAIL</h2>
+              </div>
+              <div className="legend">
+                <span className="leg pass">PASS</span>
+                <span className="leg almost">ALMOST</span>
+                <span className="leg fail">FAIL</span>
+              </div>
+            </div>
+            <FailureSpaceVisualization
+              status={status}
+              progress={progress}
+              confidence={confidence}
+              tests={tests}
+              recipe={recipe}
+              scenario={scenario}
+              activeDimension={activeDimension}
+              phase={phase}
+            />
+          </section>
+          <div className="command-deck">
+            <AnalysisTimeline phase={phase} />
+            <FailureProbability
+              status={status}
+              progress={progress}
+              confidence={confidence}
+              phase={phase}
+            />
+            <TerminalLog
+              logs={logs}
+              phase={phase}
+              tests={tests}
+              budget={intensity.tests}
+              status={status}
+            />
+          </div>
           <EngineScanner
             status={status}
             activeDimension={activeDimension}
