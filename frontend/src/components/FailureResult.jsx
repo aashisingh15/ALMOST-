@@ -1,0 +1,55 @@
+export default function FailureResult({ visible, scenario, recipe, copied, onCopy }) {
+  if (!visible || !recipe) {
+    return (
+      <section className="panel result-panel is-empty">
+        <span className="panel-kicker">Result</span>
+        <h2>No failure locked yet</h2>
+        <p>Start a search. When ALMOST observes PASS → FAIL, the minimized recipe appears here.</p>
+      </section>
+    )
+  }
+
+  return (
+    <section className="panel result-panel is-visible">
+      <div className="panel-head">
+        <span className="panel-kicker fail-text">Failure discovered</span>
+        <h2>{recipe.headline}</h2>
+      </div>
+      <p className="result-target">
+        Target <strong>{scenario.target}</strong> · scenario <strong>{scenario.name}</strong>
+      </p>
+
+      <div className="recipe">
+        <div className="recipe-head">
+          <h3>Reproducible failure recipe</h3>
+          <button type="button" className={`copy-btn ${copied ? 'is-copied' : ''}`} onClick={onCopy}>
+            {copied ? 'COPIED' : 'COPY RECIPE'}
+          </button>
+        </div>
+
+        <dl className="recipe-grid">
+          <div>
+            <dt>Input</dt>
+            <dd><code>{recipe.input}</code></dd>
+          </div>
+          <div>
+            <dt>Delay</dt>
+            <dd><code>{recipe.delayMs}ms timing jitter</code></dd>
+          </div>
+          <div>
+            <dt>Execution order</dt>
+            <dd><code>{recipe.order.join(' → ')}</code></dd>
+          </div>
+          <div>
+            <dt>Load</dt>
+            <dd><code>{recipe.load}</code></dd>
+          </div>
+        </dl>
+
+        <p className="recipe-note">
+          Minimized from {recipe.minimizedFrom} failing combinations. Replay this tuple to reproduce the intermittent FAIL.
+        </p>
+      </div>
+    </section>
+  )
+}
