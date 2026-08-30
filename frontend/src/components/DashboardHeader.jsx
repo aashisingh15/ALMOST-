@@ -43,21 +43,37 @@ export default function DashboardHeader({ status, tests, failures, section, onNa
           <span>BUILD</span>
           <strong>001</strong>
         </div>
+
         <div className="meta-chip">
           <span>TESTS</span>
           <strong key={`t-${tests}`} className="count-up">{tests}</strong>
         </div>
+
         <div className="meta-chip">
           <span>FAILS</span>
-          <strong key={`f-${failures}`} className={`count-up ${failures > 0 ? 'fail-text' : ''}`}>
+          <strong
+            key={`f-${failures}`}
+            className={`count-up ${failures > 0 ? 'fail-text' : ''}`}
+          >
             {failures}
           </strong>
         </div>
+
         <div className={`status-pill status-${status}`}>
           <span className="status-dot" />
           {label}
         </div>
+
+        <a
+          className="figma-link"
+          href="https://www.figma.com/design/qVRWUJ9LlGcMxrwRlcybaO/ALMOST-%E2%80%94-Real-Developer-UI?node-id=0-1"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          FIGMA ↗
+        </a>
       </div>
     </header>
   )
 }
+
