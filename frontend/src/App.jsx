@@ -162,9 +162,13 @@ const INITIAL_LEVELS = { input: 8, timing: 8, order: 8, load: 8 }
 export default function App() {
   const [scenarioId, setScenarioId] = useState('cart-race')
   const [intensityId, setIntensityId] = useState('standard')
+  const [inventory, setInventory] = useState(1)
+  const [timingMs, setTimingMs] = useState(20)
+  const [load, setLoad] = useState(2)
   const [status, setStatus] = useState('idle')
   const [tests, setTests] = useState(0)
   const [failures, setFailures] = useState(0)
+  const [backendConfidence, setBackendConfidence] = useState(0)
   const [progress, setProgress] = useState(0)
   const [activeDimension, setActiveDimension] = useState(null)
   const [levels, setLevels] = useState(INITIAL_LEVELS)
@@ -209,99 +213,119 @@ export default function App() {
     pushLog('sys', 'Search aborted by operator.')
   }, [clearTimers, pushLog])
 
-  const startSearch = useCallback(() => {
-    clearTimers()
-    runningRef.current = true
-    setCopied(false)
-    setRecipe(null)
-    setFailures(0)
-    setTests(0)
-    setProgress(0)
-    setStatus('scanning')
-    setLevels({ input: 18, timing: 14, order: 12, load: 16 })
-    const { tests: budget, durationMs } = intensity
-    setLogs([{ t: nowStamp(), kind: 'sys', text: `initializing failure engine · target ${scenario.target}` }])
-    pushLog('scan', `loading test environment · intensity ${intensity.label}`)
-    pushLog('scan', `parameter space: 4 dimensions · budget ${budget} probes`)
-    pushLog('scan', `exploring input, timing, order, load for ${scenario.name}.`)
+const startSearch = useCallback(async () => {
+  setCopied(false)
+  setRecipe(null)
+  setFailures(0)
+  setTests(0)
+  setProgress(0)
+  setStatus('scanning')
+  setActiveDimension(null)
 
-    const tick = Math.max(55, Math.floor(durationMs / budget))
-    const failAt = Math.floor(budget * 0.72)
-    const dims = DIMENSIONS.map((d) => d.id)
+  setLogs([
+    {
+      t: nowStamp(),
+      kind: 'sys',
+      text: `connecting to ALMOST engine · target ${scenario.target}`,
+    },
+  ])
 
-    for (let i = 1; i <= budget; i += 1) {
-      const id = setTimeout(() => {
-        if (!runningRef.current) return
+  pushLog('scan', 'sending scenario to FastAPI backend')
+  pushLog('scan', 'exploring input, timing, order and load')
 
-        const dim = dims[(i + Math.floor(Math.random() * 3)) % dims.length]
-        setActiveDimension(dim)
-        setTests(i)
-        setProgress(Math.min(100, Math.round((i / budget) * 100)))
-        setLevels((prev) => ({
-          ...prev,
-          [dim]: Math.min(100, prev[dim] + 4 + Math.random() * 10),
-        }))
+  try {
+    const response = await fetch('http://127.0.0.1:8000/search', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+  input_data: {
+    inventory,
+  },
+  timing_ms: timingMs,
+  execution_order: ['CHECK', 'PURCHASE'],
+  load,
+}),
+    })
 
-        if (i % 11 === 0) {
-          pushLog('scan', `evaluating condition ${i}/${budget}`)
-        }
-
-        if (i === failAt) {
-          setFailures(1)
-          setStatus('minimizing')
-          pushLog('fail', `FAIL ${pad(i)} — intermittent mismatch on ${dim}.`)
-          pushLog('min', 'Minimizing delay window and permutation set…')
-          return
-        }
-
-        if (i > failAt && i % 7 === 0) {
-          pushLog('min', `Shrink step ${i - failAt}: dropping unused ${dim} variants.`)
-          return
-        }
-
-        if (i % 3 === 0) {
-          const line =
-            dim === 'input'
-              ? `PROBE input ${randomOf(INPUT_MUTATIONS)}`
-              : dim === 'timing'
-                ? `PROBE timing jitter +${randomOf(DELAYS)}ms`
-                : dim === 'order'
-                  ? `PROBE order ${randomOf(ORDERS)}`
-                  : `PROBE load ${randomOf(LOADS)}`
-          pushLog(i % 9 === 0 ? 'pass' : 'scan', `${i % 9 === 0 ? `PASS ${pad(i)}` : line}`)
-        }
-      }, i * tick)
-      timersRef.current.push(id)
+    if (!response.ok) {
+      throw new Error(`Backend returned ${response.status}`)
     }
 
-    const doneId = setTimeout(() => {
-      if (!runningRef.current) return
-      runningRef.current = false
-      const found = RECIPES[scenario.id]
-      setTests(budget)
-      setProgress(100)
-      setFailures(1)
+    const data = await response.json()
+    const result = data.result
+
+    setTests(result.total_runs)
+setFailures(result.failures_found)
+setBackendConfidence(result.confidence)
+setProgress(100)
+
+    if (result.failures_found > 0) {
       setStatus('failed')
-      setActiveDimension(null)
-      setRecipe(found)
-      setLevels({ input: 72, timing: 88, order: 81, load: 64 })
-      pushLog('lock', `ALMOST condition identified — delay ${found.delayMs}ms`)
-      pushLog('lock', `RECIPE locked — reproducible FAIL · failure explanation generated.`)
-      setHistory((prev) => [
-        {
-          id: `h-${Date.now()}`,
-          at: nowStamp(),
-          scenario: scenario.name,
-          intensity: intensity.label,
-          tests: budget,
-          outcome: 'FAIL',
-          recipeSummary: `delay ${found.delayMs}ms · ${found.order.join(' → ')}`,
-        },
-        ...prev,
-      ])
-    }, durationMs + 220)
-    timersRef.current.push(doneId)
-  }, [clearTimers, intensity, pushLog, scenario])
+
+      pushLog(
+        'fail',
+        `FAIL — ${result.failures_found} failure(s) discovered`
+      )
+
+      pushLog(
+        'lock',
+        `CONCURRENCY_RACE detected · confidence ${result.confidence}%`
+      )
+
+      const firstFailure = result.failures[0]
+
+      if (firstFailure) {
+        const scenarioData = firstFailure.scenario
+
+        setRecipe({
+          headline: firstFailure.result.message,
+
+          input: JSON.stringify(
+            scenarioData.input_data
+          ),
+
+          delayMs: scenarioData.timing_ms,
+
+          order: scenarioData.execution_order,
+
+          load: `${scenarioData.load} concurrent users`,
+
+          minimizedFrom: result.failures_found,
+        })
+      }
+
+      setLevels({
+        input: 72,
+        timing: 88,
+        order: 81,
+        load: 64,
+      })
+    } else {
+      setStatus('completed')
+
+      pushLog(
+        'pass',
+        'SEARCH COMPLETE — no failures discovered'
+      )
+
+      pushLog(
+        'lock',
+        `confidence ${result.confidence}%`
+      )
+    }
+  } catch (error) {
+    console.error(error)
+
+    setStatus('idle')
+
+    pushLog(
+      'fail',
+      `Backend connection failed: ${error.message}`
+    )
+  }
+}, [pushLog, scenario])
 
   useEffect(() => () => clearTimers(), [clearTimers])
 
@@ -322,12 +346,21 @@ export default function App() {
   const phase = derivePhase(status, progress)
   const depth = intensityDepth(intensity.id)
 
-  const confidence = useMemo(() => {
-    if (status === 'failed') return 94.2
-    if (status === 'minimizing') return Math.min(92, 58 + Math.round(progress * 0.32))
-    if (status === 'scanning') return Math.max(8, Math.round(progress * 0.55))
-    return 0
-  }, [progress, status])
+ const confidence = useMemo(() => {
+  if (status === 'failed' || status === 'completed') {
+    return backendConfidence
+  }
+
+  if (status === 'minimizing') {
+    return Math.min(92, 58 + Math.round(progress * 0.32))
+  }
+
+  if (status === 'scanning') {
+    return Math.max(8, Math.round(progress * 0.55))
+  }
+
+  return 0
+}, [progress, status, backendConfidence])
 
   const onNavigate = useCallback((id) => {
     setSection(id)
@@ -432,12 +465,13 @@ export default function App() {
       </div>
 
       <div className="layout-bottom">
-        <FailureResult
-          visible={status === 'failed' && Boolean(recipe)}
-          scenario={scenario}
-          recipe={recipe}
-          copied={copied}
-          onCopy={copyRecipe}
+       <FailureResult
+        visible={status === 'failed' && Boolean(recipe)}
+        scenario={scenario}
+        recipe={recipe}
+        copied={copied}
+        confidence={confidence}
+        onCopy={copyRecipe}
         />
         <TestHistory entries={history} />
       </div>

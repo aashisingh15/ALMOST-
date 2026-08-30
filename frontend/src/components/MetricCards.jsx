@@ -44,7 +44,7 @@ export default function MetricCards({ tests, failures, confidence, budget, depth
       id: 'explored',
       kicker: 'CONDITIONS EXPLORED',
       value: formatInt(testsN),
-      hint: `of ${budget} probe budget`,
+      hint: 'backend scenarios explored',
       tone: 'cyan',
       live: searching,
     },

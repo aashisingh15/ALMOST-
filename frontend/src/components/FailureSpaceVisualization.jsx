@@ -508,7 +508,7 @@ export default function FailureSpaceVisualization({
         <strong>{String(Math.max(NODE_COUNT, tests)).padStart(3, '0')}</strong>
       </div>
       <div className="fsv-hud fsv-hud-br">
-        FAILURE PROBABILITY
+        SEARCH CONFIDENCE        
         <strong>{failProb}%</strong>
       </div>
       <div className="fsv-hud fsv-hud-ml">

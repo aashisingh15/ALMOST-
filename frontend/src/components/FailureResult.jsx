@@ -1,4 +1,4 @@
-export default function FailureResult({ visible, scenario, recipe, copied, onCopy }) {
+export default function FailureResult({ visible, scenario, recipe, copied, onCopy, confidence })  {
   if (!visible || !recipe) {
     return (
       <section className="panel result-panel is-empty">
@@ -14,7 +14,7 @@ export default function FailureResult({ visible, scenario, recipe, copied, onCop
       <div className="result-tags">
         <span className="tech-label">CONDITION DISCOVERED</span>
         <span className="tech-label">BOUNDARY DETECTED</span>
-        <span className="tech-label">CONFIDENCE 94%</span>
+        <span className="tech-label">CONFIDENCE {confidence.toFixed(1)}%</span>
       </div>
 
       <div className="panel-head">
