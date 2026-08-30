@@ -234,7 +234,7 @@ const startSearch = useCallback(async () => {
   pushLog('scan', 'exploring input, timing, order and load')
 
   try {
-    const response = await fetch('http://127.0.0.1:8000/search', {
+    const response = await fetch('https://almost-backend.onrender.com/api/search', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
