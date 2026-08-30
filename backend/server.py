@@ -11,8 +11,8 @@ from engine import AlmostEngine
 
 app = FastAPI(
     title="ALMOST API",
-    description="Failure-space exploration engine",
-    version="1.0.0",
+    description="Intelligent Failure Search Engine",
+    version="2.0.0",
 )
 
 
@@ -42,8 +42,10 @@ engine = AlmostEngine()
 
 class SearchRequest(BaseModel):
 
+    target_url: str
+
     input_data: dict = Field(
-        default={"inventory": 1}
+        default_factory=dict
     )
 
     timing_ms: int = Field(
@@ -52,11 +54,14 @@ class SearchRequest(BaseModel):
     )
 
     execution_order: list[str] = Field(
-        default=["CHECK", "PURCHASE"]
+        default_factory=lambda: [
+            "CHECK",
+            "PURCHASE",
+        ]
     )
 
     load: int = Field(
-        default=1,
+        default=2,
         ge=1,
     )
 
@@ -71,7 +76,8 @@ def root():
     return {
         "name": "ALMOST",
         "status": "online",
-        "message": "ALMOST Failure Search Engine API",
+        "version": "2.0.0",
+        "message": "Intelligent Failure Search Engine API",
     }
 
 
@@ -100,9 +106,25 @@ def search(request: SearchRequest):
         timing_ms=request.timing_ms,
         execution_order=request.execution_order,
         load=request.load,
+        target_url=request.target_url,
     )
 
     return {
         "status": "completed",
         "result": result,
     }
+
+
+# =========================================================
+# RUN SERVER
+# =========================================================
+
+if __name__ == "__main__":
+
+    import uvicorn
+
+    uvicorn.run(
+        app,
+        host="127.0.0.1",
+        port=8000,
+    )

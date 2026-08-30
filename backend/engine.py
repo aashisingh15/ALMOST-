@@ -1,12 +1,15 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 from dataclasses import dataclass, asdict
 from itertools import permutations
 from typing import Any
 import time
+from urllib.parse import urlparse
+from urllib.request import Request, urlopen
+from urllib.error import URLError, HTTPError
 
 from target_app.app import run_scenario
-
+from url_target import URLTarget
 
 # =========================================================
 # SCENARIO
@@ -19,7 +22,7 @@ class Scenario:
 
     Four dimensions are explored:
 
-    INPUT × TIMING × ORDER × LOAD
+        INPUT x TIMING x ORDER x LOAD
     """
 
     input_data: dict[str, Any]
@@ -50,7 +53,70 @@ class AlmostEngine:
         self.results: list[dict[str, Any]] = []
 
     # =====================================================
-    # 1. INPUT MUTATION
+    # URL VALIDATION
+    # =====================================================
+
+    def validate_url(self, target_url: str) -> dict[str, Any]:
+
+        parsed = urlparse(target_url)
+
+        if parsed.scheme not in ("http", "https"):
+            return {
+                "reachable": False,
+                "status_code": None,
+                "message": "Target URL must use HTTP or HTTPS.",
+            }
+
+        if not parsed.netloc:
+            return {
+                "reachable": False,
+                "status_code": None,
+                "message": "Invalid target URL.",
+            }
+
+        try:
+
+            request = Request(
+                target_url,
+                method="GET",
+                headers={
+                    "User-Agent": "ALMOST-Failure-Search-Engine/2.0"
+                },
+            )
+
+            with urlopen(
+                request,
+                timeout=10,
+            ) as response:
+
+                return {
+                    "reachable": True,
+                    "status_code": response.status,
+                    "message": "Target application is reachable.",
+                }
+
+        except HTTPError as error:
+
+            return {
+                "reachable": True,
+                "status_code": error.code,
+                "message": (
+                    "Target responded with an HTTP error."
+                ),
+            }
+
+        except (URLError, TimeoutError, ValueError) as error:
+
+            return {
+                "reachable": False,
+                "status_code": None,
+                "message": (
+                    f"Target could not be reached: {error}"
+                ),
+            }
+
+    # =====================================================
+    # INPUT MUTATION
     # =====================================================
 
     def mutate_input(
@@ -58,11 +124,31 @@ class AlmostEngine:
         base_input: dict[str, Any],
     ) -> list[dict[str, Any]]:
 
-        variations = [base_input.copy()]
+        variations = [
+            base_input.copy()
+        ]
 
         for key, value in base_input.items():
 
-            if isinstance(value, int):
+            if isinstance(value, bool):
+                variations.append({
+                    **base_input,
+                    key: not value,
+                })
+
+            elif isinstance(value, int):
+
+                variations.append({
+                    **base_input,
+                    key: value + 1,
+                })
+
+                variations.append({
+                    **base_input,
+                    key: max(0, value - 1),
+                })
+
+            elif isinstance(value, float):
 
                 variations.append({
                     **base_input,
@@ -81,10 +167,15 @@ class AlmostEngine:
                     key: value + "_edge",
                 })
 
+                variations.append({
+                    **base_input,
+                    key: "",
+                })
+
         return variations
 
     # =====================================================
-    # 2. TIMING MUTATION
+    # TIMING MUTATION
     # =====================================================
 
     def mutate_timing(
@@ -104,7 +195,7 @@ class AlmostEngine:
         return sorted(values)
 
     # =====================================================
-    # 3. ORDER MUTATION
+    # ORDER MUTATION
     # =====================================================
 
     def mutate_order(
@@ -113,7 +204,9 @@ class AlmostEngine:
     ) -> list[list[str]]:
 
         if len(operations) <= 1:
-            return [operations]
+            return [
+                operations.copy()
+            ]
 
         return [
             list(order)
@@ -121,7 +214,7 @@ class AlmostEngine:
         ]
 
     # =====================================================
-    # 4. LOAD MUTATION
+    # LOAD MUTATION
     # =====================================================
 
     def mutate_load(
@@ -138,16 +231,47 @@ class AlmostEngine:
 
         return sorted(values)
 
-    # =====================================================
-    # 5. EXECUTE REAL TARGET
+        # =====================================================
+    # 5. EXECUTE TARGET SCENARIO
     # =====================================================
 
     def execute(
         self,
         scenario: Scenario,
+        target_url: str | None = None,
     ) -> ExecutionResult:
 
         start = time.perf_counter()
+
+        # -------------------------------------------------
+        # ACTUAL URL TARGET
+        # -------------------------------------------------
+
+        if target_url:
+
+            target = URLTarget(
+                target_url
+            )
+
+            result = target.run_scenario(
+                timing_ms=scenario.timing_ms
+            )
+
+            duration = int(
+                (time.perf_counter() - start) * 1000
+            )
+
+            return ExecutionResult(
+                passed=result["passed"],
+                failure_type=result["failure_type"],
+                message=result["message"],
+                duration_ms=duration,
+            )
+
+        
+        # =================================================
+        # LOCAL DEMO TARGET
+        # =================================================
 
         result = run_scenario(
             inventory=scenario.input_data.get(
@@ -169,32 +293,42 @@ class AlmostEngine:
             message=result["message"],
             duration_ms=duration,
         )
-
     # =====================================================
-    # 6. REPLAY
+    # REPLAY
     # =====================================================
 
     def replay(
         self,
         scenario: Scenario,
         attempts: int = 5,
+        target_url: str | None = None,
     ) -> dict[str, Any]:
 
-        attempts = max(1, attempts)
+        attempts = max(
+            1,
+            attempts,
+        )
 
         failures = 0
         results = []
 
         for _ in range(attempts):
 
-            result = self.execute(scenario)
+            result = self.execute(
+                scenario,
+                target_url=target_url,
+            )
 
-            results.append(asdict(result))
+            results.append(
+                asdict(result)
+            )
 
             if not result.passed:
                 failures += 1
 
-        reproducibility = failures / attempts
+        reproducibility = (
+            failures / attempts
+        )
 
         return {
             "attempts": attempts,
@@ -206,9 +340,8 @@ class AlmostEngine:
             ),
             "results": results,
         }
-
     # =====================================================
-    # 7. SCENARIO COMPLEXITY
+    # SCENARIO COMPLEXITY
     # =====================================================
 
     def scenario_complexity(
@@ -216,30 +349,28 @@ class AlmostEngine:
         scenario: Scenario,
     ) -> int:
 
-        """
-        Lower score = simpler failure condition.
-
-        ALMOST prefers a small, reproducible boundary.
-        """
-
         inventory = scenario.input_data.get(
             "inventory",
             1,
         )
 
         return (
-            max(0, scenario.load - inventory) * 10
+            max(
+                0,
+                scenario.load - inventory,
+            ) * 10
             + abs(scenario.timing_ms)
             + len(scenario.execution_order)
         )
 
-    # =====================================================
+        # =====================================================
     # 8. MINIMIZATION
     # =====================================================
 
     def minimize(
         self,
         failures: list[dict[str, Any]],
+        target_url: str | None = None,
     ) -> dict[str, Any] | None:
 
         if not failures:
@@ -264,19 +395,9 @@ class AlmostEngine:
 
             candidates.append(scenario)
 
-        # -------------------------------------------------
-        # First choose the simplest discovered failure
-        # -------------------------------------------------
-
         candidates.sort(
             key=self.scenario_complexity
         )
-
-        # -------------------------------------------------
-        # Try replaying candidates.
-        # The first consistently reproducible candidate
-        # becomes the locked boundary.
-        # -------------------------------------------------
 
         best = None
         best_replay = None
@@ -286,27 +407,30 @@ class AlmostEngine:
             replay = self.replay(
                 candidate,
                 attempts=5,
+                target_url=target_url,
             )
 
             if best is None:
+
                 best = candidate
                 best_replay = replay
 
-            # Prefer higher reproducibility.
-            # If equal, prefer lower complexity.
             elif (
                 replay["reproducibility"]
                 > best_replay["reproducibility"]
             ):
+
                 best = candidate
                 best_replay = replay
 
             elif (
                 replay["reproducibility"]
                 == best_replay["reproducibility"]
-                and self.scenario_complexity(candidate)
+                and
+                self.scenario_complexity(candidate)
                 < self.scenario_complexity(best)
             ):
+
                 best = candidate
                 best_replay = replay
 
@@ -323,7 +447,7 @@ class AlmostEngine:
         }
 
     # =====================================================
-    # 9. CONFIDENCE
+    # CONFIDENCE
     # =====================================================
 
     def calculate_confidence(
@@ -340,18 +464,12 @@ class AlmostEngine:
             return 0.0
 
         replay_confidence = (
-            minimized["replay"]["reproducibility"]
+            minimized[
+                "replay"
+            ][
+                "reproducibility"
+            ]
         )
-
-        # Boundary isolation:
-        #
-        # More failures do NOT automatically mean
-        # higher confidence.
-        #
-        # We reward:
-        # 1. reproducibility
-        # 2. having enough explored scenarios
-        # 3. finding a minimized boundary
 
         exploration_score = min(
             100,
@@ -367,12 +485,15 @@ class AlmostEngine:
         )
 
         return round(
-            min(100, confidence),
+            min(
+                100,
+                confidence,
+            ),
             2,
         )
 
     # =====================================================
-    # 10. SEARCH
+    # SEARCH
     # =====================================================
 
     def search(
@@ -381,39 +502,78 @@ class AlmostEngine:
         timing_ms: int = 20,
         execution_order: list[str] | None = None,
         load: int = 1,
+        target_url: str | None = None,
     ) -> dict[str, Any]:
 
         if execution_order is None:
+
             execution_order = [
                 "CHECK",
                 "PURCHASE",
             ]
 
         # -------------------------------------------------
+        # Validate target
+        # -------------------------------------------------
+
+        target_status = None
+
+        if target_url:
+
+            target_status = self.validate_url(
+                target_url
+            )
+
+            if not target_status[
+                "reachable"
+            ]:
+
+                return {
+                    "total_runs": 0,
+                    "failures_found": 0,
+                    "confidence": 0.0,
+                    "boundary_locked": False,
+                    "recipe": None,
+                    "failures": [],
+                    "target_url": target_url,
+                    "target_status": target_status,
+                }
+
+        # -------------------------------------------------
         # Generate search space
         # -------------------------------------------------
 
-        input_variations = self.mutate_input(
-            base_input
+        input_variations = (
+            self.mutate_input(
+                base_input
+            )
         )
 
-        timing_variations = self.mutate_timing(
-            timing_ms
+        timing_variations = (
+            self.mutate_timing(
+                timing_ms
+            )
         )
 
-        order_variations = self.mutate_order(
-            execution_order
+        order_variations = (
+            self.mutate_order(
+                execution_order
+            )
         )
 
-        load_variations = self.mutate_load(
-            load
+        load_variations = (
+            self.mutate_load(
+                load
+            )
         )
 
         # -------------------------------------------------
         # Search
         # -------------------------------------------------
 
-        failures: list[dict[str, Any]] = []
+        failures: list[
+            dict[str, Any]
+        ] = []
 
         total_runs = 0
 
@@ -454,54 +614,92 @@ class AlmostEngine:
         # -------------------------------------------------
 
         minimized = self.minimize(
-            failures
+            failures,
+            target_url=target_url,
         )
 
         # -------------------------------------------------
         # CONFIDENCE
         # -------------------------------------------------
 
-        confidence = self.calculate_confidence(
-            total_runs=total_runs,
-            failures=failures,
-            minimized=minimized,
+        confidence = (
+            self.calculate_confidence(
+                total_runs=total_runs,
+                failures=failures,
+                minimized=minimized,
+            )
         )
 
         # -------------------------------------------------
-        # Locked recipe
+        # LOCKED RECIPE
         # -------------------------------------------------
 
         recipe = None
 
         if minimized is not None:
 
-            locked = minimized["scenario"]
+            locked = minimized[
+                "scenario"
+            ]
 
             recipe = {
-                "input": locked["input_data"],
-                "delayMs": locked["timing_ms"],
-                "order": locked["execution_order"],
-                "load": locked["load"],
-                "minimizedFrom": len(failures),
-                "replayAttempts": minimized[
-                    "replay"
-                ]["attempts"],
-                "replayFailures": minimized[
-                    "replay"
-                ]["failures"],
-                "reproducibility": minimized[
-                    "replay"
-                ]["reproducibility"],
-                "complexity": minimized[
-                    "complexity"
+                "input": locked[
+                    "input_data"
                 ],
+
+                "delayMs": locked[
+                    "timing_ms"
+                ],
+
+                "order": locked[
+                    "execution_order"
+                ],
+
+                "load": locked[
+                    "load"
+                ],
+
+                "minimizedFrom": len(
+                    failures
+                ),
+
+                "replayAttempts": (
+                    minimized[
+                        "replay"
+                    ][
+                        "attempts"
+                    ]
+                ),
+
+                "replayFailures": (
+                    minimized[
+                        "replay"
+                    ][
+                        "failures"
+                    ]
+                ),
+
+                "reproducibility": (
+                    minimized[
+                        "replay"
+                    ][
+                        "reproducibility"
+                    ]
+                ),
+
+                "complexity": (
+                    minimized[
+                        "complexity"
+                    ]
+                ),
             }
 
         # -------------------------------------------------
-        # Final result
+        # FINAL RESULT
         # -------------------------------------------------
 
         search_result = {
+
             "total_runs": total_runs,
 
             "failures_found": len(
@@ -517,6 +715,10 @@ class AlmostEngine:
             "recipe": recipe,
 
             "failures": failures,
+
+            "target_url": target_url,
+
+            "target_status": target_status,
         }
 
         self.results.append(
@@ -524,3 +726,5 @@ class AlmostEngine:
         )
 
         return search_result
+
+
